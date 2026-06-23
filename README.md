@@ -1,39 +1,46 @@
-# BESS-Guard: Asynchronous Battery Management & Safety Emulator
+# BESS-Guard: Asynchronous Battery Safety and HVAC Control Emulator
 
-BESS-Guard is a high-fidelity, asynchronous Python simulation engine designed to replicate real-time safety controls, functional safety boundaries, and closed-loop thermal management within utility-scale Battery Energy Storage Systems (BESS). 
+BESS-Guard is a Python-based asynchronous simulation project that models selected monitoring, safety-response, and thermal-management workflows used in Battery Energy Storage Systems (BESS). 
 
-In utility-scale energy storage, **approximately 70% of the active codebase is dedicated strictly to functional safety and hazard mitigation**. This project emulates those industrial requirements by managing concurrent telemetry streams, automating multi-stage HVAC overrides, and executing deterministic hardware isolation (contactor tripping) during critical thermal events.
+The project demonstrates how incoming battery-rack telemetry can be processed concurrently with a safety-control loop, staged HVAC logic, structured event logging, and simulated rack isolation through contactor tripping when predefined operating limits are exceeded.
+
+> **Note:** This repository is an educational and portfolio-oriented software emulator. It is not intended for deployment in safety-critical BESS hardware or as a replacement for certified battery-management, protection, or industrial control systems.
 
 ---
 
 ## 🛠️ Key Architectural Features
 
-* **Asynchronous Concurrency Engine:** Built on top of Python's `asyncio` framework to handle high-frequency safety loops and telemetry ingestion streams concurrently without blocking execution.
-* **Deterministic Event Processing:** Implements state-tracking mechanisms (`last_timestamp_processed`) to eliminate telemetry duplication, optimize CPU overhead, and guarantee that every sensor update is evaluated exactly once.
-* **Closed-Loop HVAC Automation:** Features an automated thermal-management sub-system that dynamically transitions through multiple cooling stages (Fans -> Liquid Chiller -> Emergency Max Chilling) based on active cell thermal profiles.
-* **Predictive Failure Isolation (Contactor Tripping):** Prioritizes hardware protection by executing emergency cooling overrides *before* instantly command-tripping the main DC contactors upon breaching functional safety envelopes (e.g., thermal runaway limits at 60°C).
-* **Industrial Structured Logging:** Asynchronously streams active operations to line-delimited time-series logs and generates a high-severity "Black Box" incident record immediately upon containment failure.
+* **Asynchronous Telemetry Processing:** Uses Python's `asyncio` framework to run telemetry ingestion and safety/HVAC evaluation loops concurrently without blocking the main execution flow.
+* **Single-Event Processing Logic:** Uses timestamp tracking (`last_timestamp_processed`) to ensure that each incoming telemetry sample is evaluated and logged once, preventing duplicated event records.
+* **Multi-Stage HVAC Control:** Implements threshold-based thermal management with three cooling stages:
+  * **Stage 1:** Fan cooling
+  * **Stage 2:** Liquid chiller activation
+  * **Emergency mode:** Maximum fan speed and chiller flow
+* **Safety Boundary Evaluation:** Continuously evaluates temperature and voltage limits and classifies operating conditions as `NORMAL`, `WARNING`, `CRITICAL_THERMAL_RUNAWAY`, or `CRITICAL_ELECTRICAL_FAULT`.
+* **Protective Rack Isolation:** Simulates opening the main DC contactors when a critical safety threshold is exceeded, representing electrical isolation of the affected battery rack.
+* **Structured JSON Logging:** Generates machine-readable telemetry and incident records suitable for post-processing, visualization, and basic fault-analysis workflows.
 
 ---
 
-## 📈 System Response & Thermal Analysis
+## 📈 System Response and Thermal Analysis
 
-Below is the visualized deterministic response of the BESS-Guard closed-loop controller during a severe thermal ramp stress scenario:
+The simulation includes a predefined thermal-ramp scenario in which cell temperature and voltage increase progressively until a critical safety limit is reached.
 
 ![BESS HVAC Response](bess_hvac_response.png)
 
-### Architectural Insights from the Visualization:
-1. **Zero Log Clutter:** Thanks to the state-filtering logic, the system scales smoothly and records transitions precisely at discrete evaluation steps (0.0 -> 0.5 -> 1.0, etc.), mimicking real-world industrial programmable logic controllers (PLCs).
-2. **Pre-Trip HVAC Locking:** When the cell reaches the critical boundary, the safety engine forces the HVAC into `EMERGENCY_MAX` cooling in the exact same millisecond the trip is flagged. This models professional propagation mitigation—cooling the surrounding infrastructure even after the faulted rack is electrically isolated.
+### What the visualization demonstrates:
+* **Discrete telemetry processing:** Each telemetry update is processed once, avoiding repeated records caused by the faster safety-loop polling interval.
+* **Progressive thermal response:** The HVAC controller transitions from inactive operation to fan cooling, liquid-chiller cooling, and finally emergency cooling as temperature rises.
+* **Safety override and rack isolation:** Once the critical temperature boundary is exceeded, the controller commands emergency cooling, records an incident snapshot, and simulates opening the rack contactors.
 
 ---
 
-## 📂 Industrial Logging Schemas (JSON Outputs)
+## 📂 Generated JSON Outputs
 
-The system generates structured, production-ready outputs designed for automated post-mortem forensic engineering and time-series analysis.
+The simulation produces two structured JSON files:
 
 ### 1. Active Telemetry Stream (`telemetry_log.json`)
-Logs structured operational metrics during standard and warning conditions line-by-line:
+This file stores one JSON object per processed telemetry sample. It records the operating state, electrical and thermal measurements, HVAC condition, and contactor status.
 
 ```json
 {
@@ -56,8 +63,8 @@ Logs structured operational metrics during standard and warning conditions line-
 }
 ```
 
-### 2. Forensic Incident Log (`safety_events.json`)
-Generated exclusively upon containment breach, capturing a full snapshot of the hardware state at the exact moment of the trip:
+### 2. Incident Black-Box Record (`safety_events.json`)
+This file is generated only after a critical safety trip. It captures the fault classification, telemetry snapshot, HVAC state, and simulated protection actions at the time of rack isolation.
 
 ```json
 {
@@ -90,13 +97,39 @@ Generated exclusively upon containment breach, capturing a full snapshot of the 
 ## 🚀 Getting Started
 
 ### Prerequisites
-Make sure you have Python 3.8+ and the required data science libraries installed:
+The core simulation uses only Python standard-library modules.
+* Python 3.8 or later
 
+For optional telemetry analysis and plot generation, install the required libraries:
 ```bash
 pip install pandas matplotlib
 ```
 
-### Execution
-1. Run the asynchronous simulation framework inside your environment to stream telemetry and generate the structured JSON datasets.
-2. Execute the analytics cell to parse the time-series logs and output the diagnostic performance plots (`bess_hvac_response.png`).
+### Run the Simulation
+Execute the Python script or Jupyter Notebook cell containing:
+```python
+await main()
+```
+
+The simulation will dynamically generate telemetry sequences, evaluate safety boundaries, command the closed-loop HVAC layers, and produce the structured logging files (`telemetry_log.json` and `safety_events.json`).
+
+### Optional Analysis
+Use the analysis script or notebook cell to parse the time-series logs and generate the diagnostic performance plot: `bess_hvac_response.png`.
+
+---
+
+## 🔧 Potential Future Extensions
+
+* Integration with real BMS telemetry sources such as CAN, Modbus, or MQTT.
+* Configurable safety thresholds through YAML or JSON configuration files.
+* State-of-charge (SoC) and state-of-health (SoH) estimation modules.
+* Battery-pack rather than single-rack simulation scaling.
+* Fault-injection scenarios for sensor failures, communication loss, and abnormal current events.
+* Interactive dashboard visualization using Streamlit or Plotly.
+* Unit tests and automated CI/CD validation.
+
+---
+
+## ⚠️ Disclaimer
+BESS-Guard is a software simulation created for learning, portfolio development, and demonstration of asynchronous control-flow concepts in battery-energy-storage applications. It must not be used as a safety-certified control system for real battery installations.
 ```
